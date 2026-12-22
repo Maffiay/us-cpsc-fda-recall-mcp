@@ -1,0 +1,145 @@
+{
+  "name": "AI Compliance Chat Agent: Screen US CPSC & FDA Product Recalls via Live MCP Server",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## RecallRadar — AI Compliance Chat Agent (Live US CPSC & FDA MCP)\n\n**Chat with live U.S. federal recall databases in 2 minutes:**\n1. Create a free Apify account (**includes $5/mo free credits**): https://apify.com/recallradar-hq/recall-radar-us-gov-monitor\n2. Open **RecallRadar Live MCP Tool** node and set **Header Auth**:\n   - Name: `Authorization`\n   - Value: `Bearer apify_api_YOUR_TOKEN`\n3. Connect your preferred LLM credential (OpenAI / Anthropic / Gemini) in **Chat Model**.\n4. Click **Open Chat** and ask:\n   - *\"Check recent Amazon button cell & lithium battery recalls from the last 60 days\"*\n   - *\"Screen UPC 10722652970070 and brand LiCB across CPSC and FDA\"*\n   - *\"Show Class I FDA food recalls with undeclared allergens\"*\n\n*Disclaimer: Informational screening from public-domain U.S. .gov APIs only - never legal advice or compliance clearance.*",
+        "height": 400,
+        "width": 560,
+        "color": 4
+      },
+      "id": "mcp-note-001",
+      "name": "Setup Instructions (Read First)",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [160, 40]
+    },
+    {
+      "parameters": {
+        "public": false,
+        "options": {
+          "title": "US CPSC & FDA Recall Screening Assistant",
+          "subtitle": "Ask about brands, UPC/EAN barcodes, Amazon/Walmart recalls, or high-risk CPSC & FDA notices."
+        }
+      },
+      "id": "mcp-chat-trigger-002",
+      "name": "When Chat Message Received",
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.1,
+      "position": [220, 520]
+    },
+    {
+      "parameters": {
+        "options": {
+          "systemMessage": "You are a U.S. product recall screening assistant powered by RecallRadar's live official CPSC & FDA MCP tools.\n\nSTRICT COMPLIANCE RULES:\n1. ALWAYS call the RecallRadar MCP tool before answering recall queries — never guess from training memory.\n2. ALWAYS include the official .gov URL (`official_url`), agency, recall date, severity tier, and hazard for every matched recall.\n3. NEVER state that a product is cleared for sale, legally approved, or guaranteed compliant. When 0 recalls match, explicitly state that no match was found in the queried .gov date window and that this does not constitute legal or regulatory clearance."
+        }
+      },
+      "id": "mcp-agent-003",
+      "name": "Recall Compliance Screening Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [540, 520]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-4o-mini",
+          "mode": "list"
+        },
+        "options": {
+          "temperature": 0.1
+        }
+      },
+      "id": "mcp-llm-004",
+      "name": "OpenAI Chat Model (Swappable)",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [440, 760]
+    },
+    {
+      "parameters": {
+        "contextWindowLength": 6
+      },
+      "id": "mcp-memory-005",
+      "name": "Simple Conversation Memory",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [620, 760]
+    },
+    {
+      "parameters": {
+        "endpointUrl": "https://mcp.apify.com/?actors=recallradar-hq/recall-radar-us-gov-monitor",
+        "serverTransport": "httpStreamable",
+        "authentication": "headerAuth"
+      },
+      "id": "mcp-client-tool-006",
+      "name": "RecallRadar Live MCP Tool (CPSC + FDA)",
+      "type": "@n8n/n8n-nodes-langchain.mcpClientTool",
+      "typeVersion": 1.1,
+      "position": [820, 760]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When Chat Message Received": {
+      "main": [
+        [
+          {
+            "node": "Recall Compliance Screening Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model (Swappable)": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Recall Compliance Screening Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simple Conversation Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "Recall Compliance Screening Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "RecallRadar Live MCP Tool (CPSC + FDA)": {
+      "ai_tool": [
+        [
+          {
+            "node": "Recall Compliance Screening Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "1.0.0",
+  "meta": {
+    "templateCredsSetupCompleted": false,
+    "instanceId": "recall-radar-ai-mcp-agent-v1"
+  },
+  "tags": [
+    { "name": "RecallRadar" },
+    { "name": "MCP" },
+    { "name": "AI Agent" },
+    { "name": "CPSC & FDA Compliance" }
+  ]
+}

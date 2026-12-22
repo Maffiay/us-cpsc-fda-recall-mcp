@@ -1,0 +1,280 @@
+{
+  "name": "Screen Google Sheets Amazon FBA SKU & UPC Inventory Against US CPSC & FDA Recalls",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## RecallRadar — Google Sheets Amazon SKU & UPC Recall Screener\n\n**How It Works (2-Minute Setup):**\n1. Create a free Apify account (**includes $5/mo free credits**): https://apify.com/recallradar-hq/recall-radar-us-gov-monitor\n2. Prepare a Google Sheet with columns: `SKU`, `Brand`, `UPC`, `Title` (up to 100 rows per batch) and a second tab named `Recall_Alerts`.\n3. Open **Set Config** and paste your Google Sheet ID.\n4. In **Run RecallRadar Batch SKU Screen (Apify)**, add **Header Auth**:\n   - Name: `Authorization`\n   - Value: `Bearer apify_api_YOUR_TOKEN`\n5. Connect your **Google Sheets** and optional **Slack** credentials, then click **Test Workflow**!\n\n*Disclaimer: Informational screening from public-domain U.S. .gov APIs only - not legal advice or marketplace compliance clearance.*",
+        "height": 380,
+        "width": 560,
+        "color": 4
+      },
+      "id": "gs-note-001",
+      "name": "Setup Instructions (Read First)",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [140, 20]
+    },
+    {
+      "parameters": {},
+      "id": "gs-manual-002",
+      "name": "Manual Run Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [180, 440]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 8 * * 1,4"
+            }
+          ]
+        }
+      },
+      "id": "gs-schedule-003",
+      "name": "Twice-Weekly 08:00 Schedule",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [180, 620]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "duplicateItem": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "gs-cfg-sheet",
+              "name": "spreadsheetId",
+              "value": "REPLACE_WITH_YOUR_GOOGLE_SHEET_ID",
+              "type": "string"
+            },
+            {
+              "id": "gs-cfg-tab-in",
+              "name": "inventorySheetName",
+              "value": "Inventory",
+              "type": "string"
+            },
+            {
+              "id": "gs-cfg-tab-out",
+              "name": "alertsSheetName",
+              "value": "Recall_Alerts",
+              "type": "string"
+            },
+            {
+              "id": "gs-cfg-lookback",
+              "name": "lookbackDays",
+              "value": 180,
+              "type": "number"
+            },
+            {
+              "id": "gs-cfg-slack",
+              "name": "slackChannel",
+              "value": "#fba-compliance-alerts",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "gs-config-004",
+      "name": "Set Sheet & Screening Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [440, 520]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $json.spreadsheetId }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $json.inventorySheetName }}",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "gs-read-005",
+      "name": "Read Seller SKU Inventory Sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [680, 520]
+    },
+    {
+      "parameters": {
+        "jsCode": "const cfg = $('Set Sheet & Screening Config').first().json;\nconst rows = $input.all().map((i) => i.json);\n\nconst cleanCell = (v) => String(v || '').replace(/[\\r\\n,]/g, ' ').trim().slice(0, 100);\nconst csvLines = ['SKU,Brand,UPC,Title'];\n\nfor (const r of rows.slice(0, 100)) {\n  const sku = cleanCell(r.SKU || r.sku || r.ASIN || r.asin);\n  const brand = cleanCell(r.Brand || r.brand);\n  const upc = cleanCell(r.UPC || r.upc || r.EAN || r.GTIN);\n  const title = cleanCell(r.Title || r.title || r.Model);\n  if (brand || upc || title) {\n    csvLines.push(`${sku || 'UNKNOWN'},${brand},${upc},${title}`);\n  }\n}\n\nreturn [{\n  json: {\n    skuCount: csvLines.length - 1,\n    skuCatalogCsv: csvLines.join('\\n'),\n    lookbackDays: cfg.lookbackDays,\n    spreadsheetId: cfg.spreadsheetId,\n    alertsSheetName: cfg.alertsSheetName,\n    slackChannel: cfg.slackChannel\n  }\n}];"
+      },
+      "id": "gs-build-csv-006",
+      "name": "Build RecallRadar SKU CSV Payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [920, 520]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/recallradar-hq~recall-radar-us-gov-monitor/run-sync-get-dataset-items",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "format", "value": "json" },
+            { "name": "clean", "value": "true" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  sources: ['cpsc', 'openfda_device', 'openfda_food', 'openfda_drug'],\n  skuCatalogCsv: $json.skuCatalogCsv,\n  matchMode: 'ANY',\n  lookbackDays: $json.lookbackDays,\n  maxItemsPerSource: 500,\n  maxTotalResults: 100,\n  incrementalDedupe: false\n}) }}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "gs-apify-007",
+      "name": "Run RecallRadar Batch SKU Screen (Apify)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1180, 520],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const meta = $('Build RecallRadar SKU CSV Payload').first().json;\nconst hits = $input.all().map((i) => i.json).filter((r) => r && r.canonical_id);\n\nconst safeGovUrl = (u) => /^https:\\/\\/[a-z0-9.-]+\\.gov(\\/|$)/i.test(String(u || '').trim()) ? String(u).trim() : 'https://www.cpsc.gov/Recalls';\nconst escSlack = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/<!(?:channel|here|everyone|subteam[^>]*)>/gi, '[mention-blocked]');\n\nif (hits.length === 0) {\n  return [{\n    json: {\n      hasHits: false,\n      hitCount: 0,\n      screeningStatus: 'NO_MATCH_IN_QUERIED_GOV_WINDOW_NOT_COMPLIANCE_CLEARANCE',\n      slackChannel: meta.slackChannel\n    }\n  }];\n}\n\nconst alertRows = hits.map((r) => ({\n  json: {\n    hasHits: true,\n    hitCount: hits.length,\n    synced_at_utc: r.fetched_at_utc,\n    matched_seller_skus: (r.matched_seller_skus || []).join(', '),\n    severity_tier: r.severity_tier,\n    agency: r.agency,\n    recall_date: r.recall_date,\n    title: r.title,\n    hazard_or_reason: r.hazard_or_reason,\n    detected_retailers: (r.detected_retailers || []).join(', '),\n    high_risk_tags: (r.high_risk_tags || []).join(', '),\n    upc_ean_gtin: (r.upc_ean_gtin || []).join(', '),\n    official_gov_url: safeGovUrl(r.official_url),\n    screening_notice: r.screening_notice,\n    spreadsheetId: meta.spreadsheetId,\n    alertsSheetName: meta.alertsSheetName,\n    slackChannel: meta.slackChannel,\n    slackSummary: `:warning: *Google Sheets SKU Recall Exposure Alert* - *${hits.length}* official .gov recall match(es) across *${meta.skuCount}* screened SKUs!\\n` +\n      hits.slice(0, 10).map((h) => `• *[${escSlack(h.severity_tier)}] SKU: ${escSlack((h.matched_seller_skus || []).join(', '))}* - ${escSlack(h.title)} (${safeGovUrl(h.official_url)})`).join('\\n') +\n      '\\n_Informational screening from public-domain .gov APIs only - not legal advice or compliance clearance._'\n  }\n}));\n\nreturn alertRows;"
+      },
+      "id": "gs-parse-008",
+      "name": "Map Matched SKUs & Enforce Guardrails",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1440, 520]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "gs-cond-hits",
+              "leftValue": "={{ $json.hasHits }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "gs-if-009",
+      "name": "Any Seller SKUs Matched?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1700, 520]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $json.spreadsheetId }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $json.alertsSheetName }}",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {}
+        },
+        "options": {}
+      },
+      "id": "gs-append-010",
+      "name": "Write Matched Alerts to Google Sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [1980, 420]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "={{ $json.slackChannel }}",
+          "mode": "name"
+        },
+        "text": "={{ $json.slackSummary }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "gs-slack-011",
+      "name": "Slack — Alert Ops Team (Once)",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [1980, 620],
+      "executeOnce": true
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Manual Run Trigger": {
+      "main": [[{ "node": "Set Sheet & Screening Config", "type": "main", "index": 0 }]]
+    },
+    "Twice-Weekly 08:00 Schedule": {
+      "main": [[{ "node": "Set Sheet & Screening Config", "type": "main", "index": 0 }]]
+    },
+    "Set Sheet & Screening Config": {
+      "main": [[{ "node": "Read Seller SKU Inventory Sheet", "type": "main", "index": 0 }]]
+    },
+    "Read Seller SKU Inventory Sheet": {
+      "main": [[{ "node": "Build RecallRadar SKU CSV Payload", "type": "main", "index": 0 }]]
+    },
+    "Build RecallRadar SKU CSV Payload": {
+      "main": [[{ "node": "Run RecallRadar Batch SKU Screen (Apify)", "type": "main", "index": 0 }]]
+    },
+    "Run RecallRadar Batch SKU Screen (Apify)": {
+      "main": [[{ "node": "Map Matched SKUs & Enforce Guardrails", "type": "main", "index": 0 }]]
+    },
+    "Map Matched SKUs & Enforce Guardrails": {
+      "main": [[{ "node": "Any Seller SKUs Matched?", "type": "main", "index": 0 }]]
+    },
+    "Any Seller SKUs Matched?": {
+      "main": [
+        [
+          { "node": "Write Matched Alerts to Google Sheet", "type": "main", "index": 0 },
+          { "node": "Slack — Alert Ops Team (Once)", "type": "main", "index": 0 }
+        ],
+        []
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/New_York"
+  },
+  "versionId": "1.0.0",
+  "meta": {
+    "templateCredsSetupCompleted": false,
+    "instanceId": "recall-radar-gsheets-sku-screener-v1"
+  },
+  "tags": [
+    { "name": "RecallRadar" },
+    { "name": "Amazon FBA" },
+    { "name": "Google Sheets" },
+    { "name": "CPSC & FDA Compliance" }
+  ]
+}

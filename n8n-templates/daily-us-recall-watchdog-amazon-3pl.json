@@ -1,0 +1,302 @@
+{
+  "name": "Daily US CPSC & FDA Recall Watchdog for Amazon Sellers & 3PLs (Slack/Email Alert)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## RecallRadar — Daily US CPSC & FDA Recall Watchdog\n\n**2-Minute Setup for Amazon Aggregators, FBA Sellers & 3PL Ops:**\n1. Create a free Apify account (**includes $5/month free credits** — enough for ~500 daily scans!).\n2. Open **Set Watchlist & Apify Config** node:\n   - Replace `apifyActorId` with the published RecallRadar Actor ID (note the tilde `~`, e.g. `username~recall-radar-us-gov-monitor`).\n   - Fill in your `brands`, `upcList`, `retailers`, `countries`, `highRiskTags`, `slackChannel`, and `alertEmail`.\n3. In **Run RecallRadar (Apify Sync)**, add **Header Auth** credentials:\n   - Header Name: `Authorization`\n   - Header Value: `Bearer apify_api_YOUR_TOKEN_HERE`\n4. Connect your **Slack** and **Email (SMTP)** credentials and click **Test Workflow**!\n   - First test scans the past 30 days so you immediately preview the formatted Slack & HTML email alert.\n   - From Day 2 onward, `incrementalDedupe: true` suppresses duplicates so you only get alerted for **brand-new** official `.gov` recalls.\n\n*Disclaimer: Informational screening from public-domain U.S. .gov APIs only - not legal advice or compliance clearance.*",
+        "height": 420,
+        "width": 560,
+        "color": 4
+      },
+      "id": "note-setup-001",
+      "name": "Setup Instructions (Read First)",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [160, 20]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 8 * * *"
+            }
+          ]
+        }
+      },
+      "id": "trigger-daily-002",
+      "name": "Daily 08:00 Watchdog Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [200, 500]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "duplicateItem": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "cfg-actor-id",
+              "name": "apifyActorId",
+              "value": "recallradar-hq~recall-radar-us-gov-monitor",
+              "type": "string"
+            },
+            {
+              "id": "cfg-cursor",
+              "name": "dedupeCursorKey",
+              "value": "amazon-3pl-prod-watchdog",
+              "type": "string"
+            },
+            {
+              "id": "cfg-brands",
+              "name": "brands",
+              "value": "=[]",
+              "type": "array"
+            },
+            {
+              "id": "cfg-upcs",
+              "name": "upcList",
+              "value": "=[]",
+              "type": "array"
+            },
+            {
+              "id": "cfg-retailers",
+              "name": "retailers",
+              "value": "=[\"Amazon\", \"Walmart\", \"Target\", \"Shein\", \"Temu\", \"Costco\"]",
+              "type": "array"
+            },
+            {
+              "id": "cfg-countries",
+              "name": "countries",
+              "value": "=[]",
+              "type": "array"
+            },
+            {
+              "id": "cfg-highrisk",
+              "name": "highRiskTags",
+              "value": "=[\"Lithium Battery\", \"Button Cell\", \"Fire/Burn\", \"Infant/Child\", \"Undeclared Allergen\", \"Class I\"]",
+              "type": "array"
+            },
+            {
+              "id": "cfg-lookback",
+              "name": "lookbackDays",
+              "value": 30,
+              "type": "number"
+            },
+            {
+              "id": "cfg-slack",
+              "name": "slackChannel",
+              "value": "#compliance-recall-alerts",
+              "type": "string"
+            },
+            {
+              "id": "cfg-email",
+              "name": "alertEmail",
+              "value": "ops-compliance@example.com",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "set-config-003",
+      "name": "Set Watchlist & Apify Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [440, 500]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.apify.com/v2/acts/{{ $json.apifyActorId }}/run-sync-get-dataset-items",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "format",
+              "value": "json"
+            },
+            {
+              "name": "clean",
+              "value": "true"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  sources: ['cpsc', 'openfda_device', 'openfda_food', 'openfda_drug'],\n  brands: $json.brands,\n  upcList: $json.upcList,\n  retailers: $json.retailers,\n  countries: $json.countries,\n  highRiskTags: $json.highRiskTags,\n  matchMode: 'ANY',\n  lookbackDays: $json.lookbackDays,\n  incrementalDedupe: true,\n  dedupeStoreName: 'recall-radar-state',\n  dedupeCursorKey: $json.dedupeCursorKey,\n  maxItemsPerSource: 200,\n  maxTotalResults: 50\n}) }}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "http-apify-004",
+      "name": "Run RecallRadar (Apify Sync)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [700, 500],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const config = $('Set Watchlist & Apify Config').first().json;\nconst rawItems = $input.all().map((item) => item.json).filter((row) => row && row.canonical_id);\n\nif (rawItems.length === 0) {\n  return [{\n    json: {\n      hasMatches: false,\n      matchCount: 0,\n      criticalCount: 0,\n      slackChannel: config.slackChannel,\n      alertEmail: config.alertEmail,\n      screeningStatus: 'NO_NEW_MATCHES_IN_INCREMENTAL_WINDOW_NOT_COMPLIANCE_CLEARANCE'\n    }\n  }];\n}\n\nconst criticalCount = rawItems.filter((r) => r.severity_tier === 'CRITICAL').length;\nconst highCount = rawItems.filter((r) => r.severity_tier === 'HIGH').length;\n\nconst escHtml = (s) => String(s || '')\n  .replace(/&/g, '&amp;')\n  .replace(/</g, '&lt;')\n  .replace(/>/g, '&gt;')\n  .replace(/\"/g, '&quot;')\n  .replace(/'/g, '&#39;');\n\nconst escSlack = (s) => String(s || '')\n  .replace(/&/g, '&amp;')\n  .replace(/</g, '&lt;')\n  .replace(/>/g, '&gt;')\n  .replace(/<!(?:channel|here|everyone|subteam[^>]*)>/gi, '[mention-blocked]');\n\nconst safeGovUrl = (u) => {\n  const str = String(u || '').trim();\n  return /^https:\\/\\/[a-z0-9.-]+\\.gov(\\/|$)/i.test(str) ? str : 'https://www.cpsc.gov/Recalls';\n};\n\nconst slackLines = [\n  `:rotating_light: *RecallRadar Daily US .gov Alert* - *${rawItems.length}* new recall match(es) (*${criticalCount} CRITICAL*, *${highCount} HIGH*)`,\n  `Cursor: \\`${escSlack(config.dedupeCursorKey)}\\` | Synced: ${escSlack(rawItems[0].fetched_at_utc)}`,\n  ''\n];\n\nfor (const r of rawItems.slice(0, 15)) {\n  const tags = escSlack((r.high_risk_tags || []).join(', ') || 'None');\n  const ret = escSlack((r.detected_retailers || []).join(', ') || 'Unspecified');\n  const upcs = escSlack((r.upc_ean_gtin || []).slice(0, 3).join(', ') || 'N/A');\n  const govLink = safeGovUrl(r.official_url);\n  slackLines.push(\n    `• *[${escSlack(r.severity_tier)}] [${escSlack(r.agency)}] ${escSlack(r.recall_date)}* - ${escSlack(r.title)}\\n` +\n    `  Retailers: ${ret} | Tags: ${tags} | UPC: ${upcs}\\n` +\n    `  Hazard: ${escSlack(String(r.hazard_or_reason || '').slice(0, 180))}\\n` +\n    `  Official .gov Notice: ${govLink}`\n  );\n}\n\nif (rawItems.length > 15) {\n  slackLines.push(`\\n_...and ${rawItems.length - 15} additional new record(s) in Apify Dataset._`);\n}\n\nslackLines.push('\\n_Disclaimer: Informational screening from public-domain U.S. .gov APIs only - not legal advice or compliance clearance._');\n\nconst htmlRows = rawItems.slice(0, 30).map((r) => `\n  <tr>\n    <td style=\"padding:8px;border:1px solid #ddd;\"><strong>${escHtml(r.severity_tier)}</strong></td>\n    <td style=\"padding:8px;border:1px solid #ddd;\">${escHtml(r.agency)}<br/><small>${escHtml(r.recall_date)}</small></td>\n    <td style=\"padding:8px;border:1px solid #ddd;\"><strong>${escHtml(r.title)}</strong><br/><small>${escHtml(r.hazard_or_reason)}</small></td>\n    <td style=\"padding:8px;border:1px solid #ddd;\">${escHtml((r.detected_retailers || []).join(', '))}</td>\n    <td style=\"padding:8px;border:1px solid #ddd;\">${escHtml((r.high_risk_tags || []).join(', '))}</td>\n    <td style=\"padding:8px;border:1px solid #ddd;\">${escHtml((r.upc_ean_gtin || []).join(', '))}</td>\n    <td style=\"padding:8px;border:1px solid #ddd;\"><a href=\"${escHtml(safeGovUrl(r.official_url))}\" rel=\"noopener noreferrer\">Official .gov</a></td>\n  </tr>`).join('');\n\nconst emailHtml = `\n  <div style=\"font-family:Arial,sans-serif;max-width:960px;\">\n    <h2>RecallRadar Daily US CPSC &amp; FDA Recall Alert (${rawItems.length} New Matches)</h2>\n    <p><strong>Critical:</strong> ${criticalCount} &nbsp;|&nbsp; <strong>High:</strong> ${highCount} &nbsp;|&nbsp; <strong>Watchlist Cursor:</strong> ${escHtml(config.dedupeCursorKey)}</p>\n    <table style=\"border-collapse:collapse;width:100%;font-size:13px;\">\n      <thead>\n        <tr style=\"background:#f4f4f4;text-align:left;\">\n          <th style=\"padding:8px;border:1px solid #ddd;\">Severity</th>\n          <th style=\"padding:8px;border:1px solid #ddd;\">Agency / Date</th>\n          <th style=\"padding:8px;border:1px solid #ddd;\">Product &amp; Hazard</th>\n          <th style=\"padding:8px;border:1px solid #ddd;\">Retailers</th>\n          <th style=\"padding:8px;border:1px solid #ddd;\">High-Risk Tags</th>\n          <th style=\"padding:8px;border:1px solid #ddd;\">UPC / GTIN</th>\n          <th style=\"padding:8px;border:1px solid #ddd;\">Source</th>\n        </tr>\n      </thead>\n      <tbody>${htmlRows}</tbody>\n    </table>\n    <p style=\"margin-top:16px;font-size:11px;color:#555;\">${escHtml(rawItems[0].legal_disclaimer)}</p>\n  </div>`;\n\nreturn [{\n  json: {\n    hasMatches: true,\n    matchCount: rawItems.length,\n    criticalCount,\n    highCount,\n    slackChannel: config.slackChannel,\n    alertEmail: config.alertEmail,\n    emailSubject: `[RecallRadar] ${rawItems.length} New US CPSC/FDA Recall Match(es) (${criticalCount} CRITICAL)`,\n    slackText: slackLines.join('\\n'),\n    emailHtml,\n    fetchedAtUtc: rawItems[0].fetched_at_utc\n  }\n}];"
+      },
+      "id": "code-format-005",
+      "name": "Format Alert Digest & Guardrails",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [960, 500]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-has-matches",
+              "leftValue": "={{ $json.hasMatches }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "if-matches-006",
+      "name": "Has New Recall Matches?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1220, 500]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "={{ $json.slackChannel }}",
+          "mode": "name"
+        },
+        "text": "={{ $json.slackText }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "slack-alert-007",
+      "name": "Slack — Post Recall Alert",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [1500, 400]
+    },
+    {
+      "parameters": {
+        "fromEmail": "recall-alerts@example.com",
+        "toEmail": "={{ $json.alertEmail }}",
+        "subject": "={{ $json.emailSubject }}",
+        "emailFormat": "html",
+        "html": "={{ $json.emailHtml }}",
+        "options": {}
+      },
+      "id": "email-alert-008",
+      "name": "Email — Send Compliance Digest",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [1500, 600]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Daily 08:00 Watchdog Trigger": {
+      "main": [
+        [
+          {
+            "node": "Set Watchlist & Apify Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Watchlist & Apify Config": {
+      "main": [
+        [
+          {
+            "node": "Run RecallRadar (Apify Sync)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run RecallRadar (Apify Sync)": {
+      "main": [
+        [
+          {
+            "node": "Format Alert Digest & Guardrails",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Alert Digest & Guardrails": {
+      "main": [
+        [
+          {
+            "node": "Has New Recall Matches?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has New Recall Matches?": {
+      "main": [
+        [
+          {
+            "node": "Slack — Post Recall Alert",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Email — Send Compliance Digest",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/New_York"
+  },
+  "versionId": "1.1.0",
+  "meta": {
+    "templateCredsSetupCompleted": false,
+    "instanceId": "recall-radar-n8n-template-v1-1"
+  },
+  "tags": [
+    {
+      "name": "RecallRadar"
+    },
+    {
+      "name": "Amazon FBA"
+    },
+    {
+      "name": "CPSC & FDA Compliance"
+    }
+  ]
+}
