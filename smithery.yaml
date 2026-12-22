@@ -1,0 +1,16 @@
+# Smithery.ai Remote Streamable HTTP MCP Configuration
+# Hosted on Apify Cloud: https://apify.com/recallradar-hq/recall-radar-us-gov-monitor
+runtime: "remote"
+remote:
+  url: "https://mcp.apify.com/?actors=recallradar-hq/recall-radar-us-gov-monitor"
+  transport: "streamable-http"
+startCommand:
+  type: http
+  configSchema:
+    type: object
+    properties:
+      apifyToken:
+        type: string
+        title: "Apify API Token"
+        description: "Your personal Apify API token (Apify includes $5/month free credits at https://console.apify.com)."
+    required: []
