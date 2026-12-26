@@ -96,3 +96,11 @@ Import any of these 4 free templates into your n8n instance (`Workflows → Impo
 
 **INFORMATIONAL SCREENING ONLY — NOT LEGAL OR REGULATORY ADVICE.**
 All records are aggregated from public-domain U.S. government APIs (CPSC / openFDA). Absence of a match in any queried window does **NOT** guarantee that a product is compliant, un-recalled, or permissible to sell on Amazon, Walmart, or any sales channel. Always verify official `.gov` notices and consult qualified compliance counsel.
+
+---
+
+## Free Live Browser Tools & Related MCP Servers by RecallRadar HQ
+
+- **Free Browser Tools Hub (Zero Login, HTTPS)**: https://maffiay.github.io/outbound-armor-b2b-domain-kyb-mcp/tools/
+  - [OutboundArmor Email Gateway Checker](https://maffiay.github.io/outbound-armor-b2b-domain-kyb-mcp/) · [Polymarket vs. Kalshi Arbitrage Calculator](https://maffiay.github.io/outbound-armor-b2b-domain-kyb-mcp/tools/polymarket-kalshi-arbitrage/) · [GEO/AEO & `llms.txt` Auditor](https://maffiay.github.io/outbound-armor-b2b-domain-kyb-mcp/tools/geo-aeo-llms-auditor/) · [2026–2027 LLM API & GPU Cost Calculator](https://maffiay.github.io/outbound-armor-b2b-domain-kyb-mcp/tools/llm-gpu-cost-calculator/) · [Local Dev Tools Hub](https://maffiay.github.io/outbound-armor-b2b-domain-kyb-mcp/tools/dev-tools-hub/)
+- **All Live Apify MCP Actors (`recallradar-hq`)**: [Apify Storefront](https://apify.com/recallradar-hq) · [OutboundArmor KYB](https://apify.com/recallradar-hq/outbound-armor-domain-kyb-probe) · [EDI Supply-Chain Bridge](https://apify.com/recallradar-hq/edi-supply-chain-bridge) · [Label & DocuForge ZPL/PDF](https://apify.com/recallradar-hq/label-docuforge-zpl-pdf)
