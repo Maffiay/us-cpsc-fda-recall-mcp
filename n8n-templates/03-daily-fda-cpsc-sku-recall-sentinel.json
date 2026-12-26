@@ -1,0 +1,775 @@
+{
+  "name": "Daily US FDA & CPSC SKU/UPC Recall Sentinel (RecallRadar v1.2.2 -> PagerDuty, Jira, Slack, Digest & Heartbeat)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "### How it works\nThis automated compliance sentinel runs every morning at **07:30 AM ET**, loads your active e-commerce or 3PL **SKU/UPC catalog from Google Sheets**, chunks it into 100-SKU batches via **Loop Over Items**, and queries **RecallRadar v1.2.2** across all 4 official U.S. government APIs (**CPSC**, **openFDA Food**, **openFDA Drug**, **openFDA Medical Device**) with native Apify KV `incrementalDedupe: true` so previously alerted recalls are never repeated. A 3-way **Severity Switch** routes **CRITICAL / Class I** exposure to **PagerDuty**, urgent **Slack** quarantine, **Jira** incident tickets, and a Quarantine Sheet; **MEDIUM / LOW** exposure to an HTML **Daily Digest Email** + log; and **0 hits** to a daily **Heartbeat Log** (strictly honoring public-domain `.gov` non-clearance disclaimers). A dedicated **Error Trigger** alerts compliance ops if any run fails.\n\n### Setup\n1. Create a free Apify account (**$5/month free credits**): https://apify.com/recallradar-hq/recall-radar-us-gov-monitor\n2. Add an **HTTP Header Auth** credential (`Authorization: Bearer YOUR_APIFY_TOKEN`) on **RecallRadar v1.2.2 — FDA & CPSC Incremental Check**.\n3. Prepare Google Sheet tabs: `SKU_Catalog` (`SKU,Brand,UPC,Title`), `Recall_Quarantine_Log`, `Recall_Digest_Log`, and `Sentinel_Heartbeat_Log`.\n4. Update IDs, Jira project key, PagerDuty Service ID, Slack channel, and digest email in **Set Sentinel Watchlist & Routing Config**.\n\n### Customization\nAdjust the cron schedule, extend `lookbackDays` for initial baseline runs, or add retailer filters (`Amazon`, `Walmart`, `Target`, `Costco`) in the HTTP Request body.",
+        "height": 380,
+        "width": 780,
+        "color": 1
+      },
+      "id": "rr-note-overview",
+      "name": "Sticky Note — Overview & Setup",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [140, -340]
+    },
+    {
+      "parameters": {
+        "content": "## Stage 1–2: Catalog Chunking & RecallRadar v1.2.2 Incremental Check\nLoads active SKUs from `SKU_Catalog`, normalizes UPC/GTIN digits, and loops 100 SKUs per batch against `POST https://api.apify.com/v2/acts/recallradar-hq~recall-radar-us-gov-monitor/run-sync-get-dataset-items` with `incrementalDedupe: true` and batch-scoped `dedupeCursorKey` so multi-hundred-SKU catalogs never collide.",
+        "height": 380,
+        "width": 780,
+        "color": 7
+      },
+      "id": "rr-note-stage12",
+      "name": "Sticky Note — Catalog Batching & Incremental Cursor",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [980, -340]
+    },
+    {
+      "parameters": {
+        "content": "## Stage 3–4: 3-Way Severity Routing & 4-Layer Legal Guardrails\n- **CRITICAL / Class I**: Triggers **PagerDuty** high-urgency incident, **Slack** quarantine notice, **Jira** SKU quarantine ticket, and `Recall_Quarantine_Log`.\n- **MEDIUM / LOW**: Sends formatted HTML **Daily Digest Email** and appends `Recall_Digest_Log`.\n- **0 Hits**: Records an auditable **Heartbeat Log** row (`NO_NEW_MATCHES_IN_INCREMENTAL_WINDOW_NOT_COMPLIANCE_CLEARANCE`). Every link is allowlisted to official `*.gov` hosts.",
+        "height": 380,
+        "width": 820,
+        "color": 7
+      },
+      "id": "rr-note-stage34",
+      "name": "Sticky Note — Severity Triage & Legal Guardrails",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [1820, -340]
+    },
+    {
+      "parameters": {
+        "content": "## Stage 5: Error Trigger & Compliance Ops Fallback\nEnsures silent failures never break daily FDA/CPSC monitoring by immediately alerting `#compliance-sentinel-errors` with the failed node, execution ID, and error details.",
+        "height": 180,
+        "width": 780,
+        "color": 3
+      },
+      "id": "rr-note-error",
+      "name": "Sticky Note — Error Recovery Branch",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [140, 1380]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "30 7 * * *"
+            }
+          ]
+        }
+      },
+      "id": "rr-schedule-001",
+      "name": "Schedule Trigger — Daily 07:30 ET Recall Scan",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [140, 440]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "duplicateItem": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "rr-cfg-sheet",
+              "name": "spreadsheetId",
+              "value": "REPLACE_WITH_YOUR_GOOGLE_SHEET_ID",
+              "type": "string"
+            },
+            {
+              "id": "rr-cfg-catalog-tab",
+              "name": "catalogSheetName",
+              "value": "SKU_Catalog",
+              "type": "string"
+            },
+            {
+              "id": "rr-cfg-quarantine-tab",
+              "name": "quarantineSheetName",
+              "value": "Recall_Quarantine_Log",
+              "type": "string"
+            },
+            {
+              "id": "rr-cfg-digest-tab",
+              "name": "digestSheetName",
+              "value": "Recall_Digest_Log",
+              "type": "string"
+            },
+            {
+              "id": "rr-cfg-heartbeat-tab",
+              "name": "heartbeatSheetName",
+              "value": "Sentinel_Heartbeat_Log",
+              "type": "string"
+            },
+            {
+              "id": "rr-cfg-store",
+              "name": "dedupeStoreName",
+              "value": "recall-radar-sku-sentinel",
+              "type": "string"
+            },
+            {
+              "id": "rr-cfg-cursor",
+              "name": "dedupeCursorPrefix",
+              "value": "daily-sku-sentinel-prod",
+              "type": "string"
+            },
+            {
+              "id": "rr-cfg-lookback",
+              "name": "lookbackDays",
+              "value": 30,
+              "type": "number"
+            },
+            {
+              "id": "rr-cfg-slack",
+              "name": "slackUrgentChannel",
+              "value": "#recall-quarantine-urgent",
+              "type": "string"
+            },
+            {
+              "id": "rr-cfg-email",
+              "name": "digestEmail",
+              "value": "compliance-ops@example.com",
+              "type": "string"
+            },
+            {
+              "id": "rr-cfg-pd-service",
+              "name": "pagerDutyServiceId",
+              "value": "REPLACE_WITH_PAGERDUTY_SERVICE_ID",
+              "type": "string"
+            },
+            {
+              "id": "rr-cfg-jira-proj",
+              "name": "jiraProjectKey",
+              "value": "COMP",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "rr-config-002",
+      "name": "Set Sentinel Watchlist & Routing Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [420, 440]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $json.spreadsheetId }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $json.catalogSheetName }}",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "rr-sheets-read-003",
+      "name": "Google Sheets — Load Active SKU & UPC Catalog",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [700, 440]
+    },
+    {
+      "parameters": {
+        "jsCode": "const cfg = $('Set Sentinel Watchlist & Routing Config').first().json;\nconst rows = $input.all().map((i) => i.json || {});\nconst cleanCell = (v) => String(v || '').replace(/[\\r\\n,]/g, ' ').trim().slice(0, 100);\n\nconst seenSkus = new Set();\nconst normalized = [];\n\nfor (const r of rows) {\n  const status = String(r.Status || r.status || 'ACTIVE').trim().toUpperCase();\n  if (status === 'INACTIVE' || status === 'DISCONTINUED') continue;\n\n  const sku = cleanCell(r.SKU || r.sku || r.ASIN || r.asin);\n  const brand = cleanCell(r.Brand || r.brand || r.Manufacturer || '');\n  const upc = String(r.UPC || r.upc || r.EAN || r.GTIN || '').replace(/[^0-9]/g, '').slice(0, 14);\n  const title = cleanCell(r.Title || r.title || r.Model || r.Product || '');\n  if (!brand && !upc && !title) continue;\n\n  const dedupeKey = `${sku || 'ROW'}|${upc}|${brand.toLowerCase()}`;\n  if (seenSkus.has(dedupeKey)) continue;\n  seenSkus.add(dedupeKey);\n\n  normalized.push({\n    json: {\n      sku: sku || `SKU-${normalized.length + 1}`,\n      brand,\n      upc,\n      title,\n      spreadsheetId: cfg.spreadsheetId,\n      dedupeStoreName: cfg.dedupeStoreName,\n      dedupeCursorPrefix: cfg.dedupeCursorPrefix,\n      lookbackDays: Number(cfg.lookbackDays) || 30,\n    },\n  });\n}\n\nif (normalized.length === 0) {\n  throw new Error('SKU_Catalog sheet returned zero active rows with Brand, UPC, or Title.');\n}\n\nreturn normalized;"
+      },
+      "id": "rr-code-norm-004",
+      "name": "Normalize & Dedupe SKU/UPC Catalog",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [980, 440]
+    },
+    {
+      "parameters": {
+        "batchSize": 100,
+        "options": {}
+      },
+      "id": "rr-batch-005",
+      "name": "SplitInBatches — 100 SKUs Per RecallRadar Batch",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [1260, 440]
+    },
+    {
+      "parameters": {
+        "jsCode": "const batch = $input.all().map((i) => i.json);\nconst batchIdx = $runIndex + 1;\nconst csvLines = ['SKU,Brand,UPC,Title'];\n\nfor (const row of batch.slice(0, 100)) {\n  csvLines.push(`${row.sku},${row.brand},${row.upc},${row.title}`);\n}\n\nconst prefix = String(batch[0]?.dedupeCursorPrefix || 'daily-sku-sentinel-prod').replace(/[^a-zA-Z0-9-]/g, '-');\n\nreturn [{\n  json: {\n    batchIndex: batchIdx,\n    skuCountInBatch: batch.length,\n    skuCatalogCsv: csvLines.join('\\n'),\n    dedupeStoreName: batch[0]?.dedupeStoreName || 'recall-radar-sku-sentinel',\n    dedupeCursorKey: `${prefix}-b${batchIdx}`,\n    lookbackDays: Number(batch[0]?.lookbackDays) || 30,\n  },\n}];"
+      },
+      "id": "rr-code-csv-006",
+      "name": "Build RecallRadar SKU CSV & Incremental Cursor",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1540, 440]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/recallradar-hq~recall-radar-us-gov-monitor/run-sync-get-dataset-items",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "format",
+              "value": "json"
+            },
+            {
+              "name": "clean",
+              "value": "true"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ sources: ['cpsc', 'openfda_device', 'openfda_food', 'openfda_drug'], skuCatalogCsv: $json.skuCatalogCsv, matchMode: 'ANY', lookbackDays: $json.lookbackDays, incrementalDedupe: true, dedupeStoreName: $json.dedupeStoreName, dedupeCursorKey: $json.dedupeCursorKey, maxItemsPerSource: 500, maxTotalResults: 100 }) }}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "rr-http-apify-007",
+      "name": "RecallRadar v1.2.2 — FDA & CPSC Incremental Check",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1820, 440],
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "jsCode": "const batchMeta = $('Build RecallRadar SKU CSV & Incremental Cursor').first().json;\nconst rawRecords = $input.all().map((i) => i.json).filter((r) => r && r.canonical_id);\nconst safeGovUrl = (u) => /^https:\\/\\/[a-z0-9.-]+\\.gov(\\/|$)/i.test(String(u || '').trim())\n  ? String(u).trim()\n  : 'https://www.cpsc.gov/Recalls';\n\nif (rawRecords.length === 0) {\n  return [{\n    json: {\n      recordType: 'BATCH_ZERO_HITS',\n      batchIndex: batchMeta.batchIndex,\n      skuCountInBatch: batchMeta.skuCountInBatch,\n      dedupeCursorKey: batchMeta.dedupeCursorKey,\n    },\n  }];\n}\n\nreturn rawRecords.map((r) => {\n  const tags = Array.isArray(r.high_risk_tags) ? r.high_risk_tags : [];\n  const isCriticalClassI =\n    r.severity_tier === 'CRITICAL' ||\n    /^class\\s*i$/i.test(String(r.classification || '').trim()) ||\n    tags.includes('Class I');\n\n  return {\n    json: {\n      recordType: 'RECALL_MATCH',\n      batchIndex: batchMeta.batchIndex,\n      skuCountInBatch: batchMeta.skuCountInBatch,\n      dedupeCursorKey: batchMeta.dedupeCursorKey,\n      canonical_id: r.canonical_id,\n      agency: r.agency || 'US_GOV',\n      source: r.source || '',\n      recall_date: r.recall_date || '',\n      classification: r.classification || '',\n      severity_tier: r.severity_tier || 'MEDIUM',\n      severity_bucket: isCriticalClassI ? 'CRITICAL_CLASS_I' : 'MEDIUM_LOW',\n      title: r.title || 'Untitled Federal Recall Notice',\n      hazard_or_reason: r.hazard_or_reason || '',\n      matched_seller_skus: Array.isArray(r.matched_seller_skus) ? r.matched_seller_skus : [],\n      detected_retailers: Array.isArray(r.detected_retailers) ? r.detected_retailers : [],\n      high_risk_tags: tags,\n      upc_ean_gtin: Array.isArray(r.upc_ean_gtin) ? r.upc_ean_gtin : [],\n      official_url: safeGovUrl(r.official_url),\n      fetched_at_utc: r.fetched_at_utc || new Date().toISOString(),\n      screening_notice: r.screening_notice || 'OFFICIAL_GOV_RECALL_RECORD_ONLY_NOT_LEGAL_CLEARANCE',\n      legal_disclaimer: r.legal_disclaimer || 'INFORMATIONAL SCREENING ONLY - NOT LEGAL OR REGULATORY ADVICE: Verify official .gov notices before making inventory or listing decisions.',\n    },\n  };\n});"
+      },
+      "id": "rr-code-guard-008",
+      "name": "Validate .gov URLs & Tag Batch Severity",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2100, 440]
+    },
+    {
+      "parameters": {
+        "amount": 1,
+        "unit": "seconds"
+      },
+      "id": "rr-wait-009",
+      "name": "Rate-Limit Guard (Wait 1s)",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [2380, 440]
+    },
+    {
+      "parameters": {
+        "jsCode": "const cfg = $('Set Sentinel Watchlist & Routing Config').first().json;\nconst catalogItems = $('Normalize & Dedupe SKU/UPC Catalog').all();\nconst totalSkusScreened = catalogItems.length;\n\nconst allBatchOutputs = $input.all().map((i) => i.json || {});\n\nconst byCanonicalId = new Map();\nfor (const item of allBatchOutputs) {\n  if (item.recordType !== 'RECALL_MATCH' || !item.canonical_id) continue;\n  if (!byCanonicalId.has(item.canonical_id)) {\n    byCanonicalId.set(item.canonical_id, { ...item, matched_seller_skus: [...(item.matched_seller_skus || [])] });\n  } else {\n    const existing = byCanonicalId.get(item.canonical_id);\n    const mergedSkus = new Set([...existing.matched_seller_skus, ...(item.matched_seller_skus || [])]);\n    existing.matched_seller_skus = [...mergedSkus];\n  }\n}\n\nconst allMatches = [...byCanonicalId.values()];\nconst criticalMatches = allMatches.filter((m) => m.severity_bucket === 'CRITICAL_CLASS_I');\nconst standardMatches = allMatches.filter((m) => m.severity_bucket !== 'CRITICAL_CLASS_I');\n\nconst severityRoute = criticalMatches.length > 0\n  ? 'CRITICAL_CLASS_I'\n  : standardMatches.length > 0\n    ? 'MEDIUM_LOW'\n    : 'ZERO_HITS';\n\nconst escHtml = (s) => String(s || '')\n  .replace(/&/g, '&amp;')\n  .replace(/</g, '&lt;')\n  .replace(/>/g, '&gt;')\n  .replace(/\"/g, '&quot;')\n  .replace(/'/g, '&#39;');\n\nconst escSlack = (s) => String(s || '')\n  .replace(/&/g, '&amp;')\n  .replace(/</g, '&lt;')\n  .replace(/>/g, '&gt;')\n  .replace(/<!(?:channel|here|everyone|subteam[^>]*)>/gi, '[mention-blocked]');\n\nconst impactedSkus = [...new Set(allMatches.flatMap((m) => m.matched_seller_skus || []))];\nconst disclaimer = allMatches[0]?.legal_disclaimer || 'INFORMATIONAL SCREENING ONLY - NOT LEGAL OR REGULATORY ADVICE: Aggregated from public-domain U.S. government recall APIs (CPSC / openFDA). Absence of a match does NOT guarantee regulatory compliance or listing clearance.';\nconst runTimestampUtc = new Date().toISOString();\n\nconst slackQuarantineText = [\n  `:rotating_light: *CRITICAL / Class I Federal Recall Quarantine Alert*`,\n  `• Impacted SKUs (${impactedSkus.length}): \\`${escSlack(impactedSkus.join(', ') || 'Watchlist Match')}\\``,\n  `• Critical/Class I Hits: *${criticalMatches.length}* | Medium/Low Hits: *${standardMatches.length}* | Total SKUs Screened: *${totalSkusScreened}*`,\n  '',\n  ...allMatches.slice(0, 10).map((m) =>\n    `• *[${escSlack(m.severity_tier)} | ${escSlack(m.agency)} ${escSlack(m.classification)}]* ${escSlack(m.title)} (SKUs: ${escSlack((m.matched_seller_skus || []).join(', '))}) -> ${m.official_url}`\n  ),\n  `\\n_${escSlack(disclaimer)}_`,\n].join('\\n');\n\nconst jiraDescription = [\n  `Automated RecallRadar v1.2.2 FDA + CPSC Quarantine Ticket`,\n  `Run UTC: ${runTimestampUtc}`,\n  `Impacted SKUs: ${impactedSkus.join(', ') || 'See match list'}`,\n  `Critical/Class I Matches: ${criticalMatches.length} | Standard Matches: ${standardMatches.length}`,\n  '',\n  ...allMatches.slice(0, 15).map((m, idx) =>\n    `${idx + 1}. [${m.severity_tier} / ${m.classification || 'N/A'}] ${m.agency} ${m.recall_date} — ${m.title}\\n   SKUs: ${(m.matched_seller_skus || []).join(', ')}\\n   Hazard: ${m.hazard_or_reason}\\n   Official .gov URL: ${m.official_url}`\n  ),\n  '',\n  disclaimer,\n].join('\\n');\n\nconst htmlRows = allMatches.slice(0, 30).map((m) => `\n  <tr>\n    <td style=\"padding:8px;border:1px solid #ddd;\"><strong>${escHtml(m.severity_tier)}</strong><br/><small>${escHtml(m.classification)}</small></td>\n    <td style=\"padding:8px;border:1px solid #ddd;\">${escHtml(m.agency)}<br/><small>${escHtml(m.recall_date)}</small></td>\n    <td style=\"padding:8px;border:1px solid #ddd;\">${escHtml((m.matched_seller_skus || []).join(', '))}</td>\n    <td style=\"padding:8px;border:1px solid #ddd;\"><strong>${escHtml(m.title)}</strong><br/><small>${escHtml(m.hazard_or_reason)}</small></td>\n    <td style=\"padding:8px;border:1px solid #ddd;\"><a href=\"${escHtml(m.official_url)}\" rel=\"noopener noreferrer\">Official .gov</a></td>\n  </tr>`).join('');\n\nconst digestEmailHtml = `\n  <div style=\"font-family:Arial,sans-serif;max-width:920px;\">\n    <h2>Daily US FDA &amp; CPSC SKU Recall Digest (${allMatches.length} New Matches)</h2>\n    <p><strong>SKUs Screened:</strong> ${totalSkusScreened} | <strong>Medium/Low Hits:</strong> ${standardMatches.length} | <strong>Run UTC:</strong> ${escHtml(runTimestampUtc)}</p>\n    <table style=\"border-collapse:collapse;width:100%;font-size:13px;\">\n      <thead>\n        <tr style=\"background:#f4f4f4;text-align:left;\">\n          <th style=\"padding:8px;border:1px solid #ddd;\">Severity</th>\n          <th style=\"padding:8px;border:1px solid #ddd;\">Agency / Date</th>\n          <th style=\"padding:8px;border:1px solid #ddd;\">Matched SKUs</th>\n          <th style=\"padding:8px;border:1px solid #ddd;\">Recall Notice &amp; Hazard</th>\n          <th style=\"padding:8px;border:1px solid #ddd;\">Source</th>\n        </tr>\n      </thead>\n      <tbody>${htmlRows}</tbody>\n    </table>\n    <p style=\"margin-top:16px;font-size:11px;color:#555;\">${escHtml(disclaimer)}</p>\n  </div>`;\n\nreturn [{\n  json: {\n    severity_route: severityRoute,\n    run_timestamp_utc: runTimestampUtc,\n    total_skus_screened: totalSkusScreened,\n    total_matches: allMatches.length,\n    critical_count: criticalMatches.length,\n    standard_count: standardMatches.length,\n    impacted_skus_csv: impactedSkus.join(', '),\n    top_canonical_ids: allMatches.slice(0, 10).map((m) => m.canonical_id).join(', '),\n    top_official_url: allMatches[0]?.official_url || '',\n    screening_status: allMatches.length > 0\n      ? 'POTENTIAL_RECALL_EXPOSURE_VERIFY_OFFICIAL_GOV_URL'\n      : 'NO_NEW_MATCHES_IN_INCREMENTAL_WINDOW_NOT_COMPLIANCE_CLEARANCE',\n    pagerDutyTitle: `[CRITICAL FDA/CPSC RECALL] ${criticalMatches.length} Class I / Critical Hit(s) Impacting ${impactedSkus.length} SKU(s)`,\n    pagerDutyDetails: jiraDescription.slice(0, 1500),\n    jiraSummary: `[SKU QUARANTINE] ${criticalMatches.length} Critical FDA/CPSC Recall Hit(s) — ${impactedSkus.slice(0, 5).join(', ')}`,\n    jiraDescription,\n    slackQuarantineText,\n    digestEmailSubject: `[RecallRadar Daily Digest] ${standardMatches.length} New FDA/CPSC Recall Match(es) Across ${totalSkusScreened} SKUs`,\n    digestEmailHtml,\n    spreadsheetId: cfg.spreadsheetId,\n    quarantineSheetName: cfg.quarantineSheetName,\n    digestSheetName: cfg.digestSheetName,\n    heartbeatSheetName: cfg.heartbeatSheetName,\n    slackUrgentChannel: cfg.slackUrgentChannel,\n    digestEmail: cfg.digestEmail,\n    pagerDutyServiceId: cfg.pagerDutyServiceId,\n    jiraProjectKey: cfg.jiraProjectKey,\n    legal_disclaimer: disclaimer,\n  },\n}];"
+      },
+      "id": "rr-code-classify-010",
+      "name": "Classify Run Severity & Build Alert Payloads",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1540, 820]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "id": "rr-cond-critical",
+                    "leftValue": "={{ $json.severity_route }}",
+                    "rightValue": "CRITICAL_CLASS_I",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "CRITICAL_CLASS_I"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "id": "rr-cond-medium",
+                    "leftValue": "={{ $json.severity_route }}",
+                    "rightValue": "MEDIUM_LOW",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "MEDIUM_LOW"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "ZERO_HITS_HEARTBEAT"
+        }
+      },
+      "id": "rr-switch-011",
+      "name": "Severity Switch (CRITICAL vs MEDIUM/LOW vs 0 Hits)",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [1820, 820]
+    },
+    {
+      "parameters": {
+        "resource": "incident",
+        "operation": "create",
+        "title": "={{ $json.pagerDutyTitle }}",
+        "serviceId": "={{ $json.pagerDutyServiceId }}",
+        "email": "compliance-sentinel@example.com",
+        "additionalFields": {
+          "urgency": "high",
+          "details": "={{ $json.pagerDutyDetails }}"
+        }
+      },
+      "id": "rr-pagerduty-012",
+      "name": "PagerDuty — Trigger Critical Recall Incident",
+      "type": "n8n-nodes-base.pagerDuty",
+      "typeVersion": 1,
+      "position": [2140, 600]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "={{ $json.slackUrgentChannel }}",
+          "mode": "name"
+        },
+        "text": "={{ $json.slackQuarantineText }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "rr-slack-urgent-013",
+      "name": "Slack — Urgent Quarantine Alert",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [2140, 800]
+    },
+    {
+      "parameters": {
+        "resource": "issue",
+        "operation": "create",
+        "project": {
+          "__rl": true,
+          "value": "={{ $json.jiraProjectKey }}",
+          "mode": "key"
+        },
+        "issueType": {
+          "__rl": true,
+          "value": "Task",
+          "mode": "name"
+        },
+        "summary": "={{ $json.jiraSummary }}",
+        "additionalFields": {
+          "description": "={{ $json.jiraDescription }}",
+          "labels": [
+            "fda-cpsc-recall",
+            "sku-quarantine",
+            "critical-class-1"
+          ]
+        }
+      },
+      "id": "rr-jira-014",
+      "name": "Jira — Create SKU Quarantine Ticket",
+      "type": "n8n-nodes-base.jira",
+      "typeVersion": 1,
+      "position": [2140, 1000]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('Classify Run Severity & Build Alert Payloads').item.json.spreadsheetId }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $('Classify Run Severity & Build Alert Payloads').item.json.quarantineSheetName }}",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "run_timestamp_utc": "={{ $('Classify Run Severity & Build Alert Payloads').item.json.run_timestamp_utc }}",
+            "severity_route": "={{ $('Classify Run Severity & Build Alert Payloads').item.json.severity_route }}",
+            "critical_count": "={{ $('Classify Run Severity & Build Alert Payloads').item.json.critical_count }}",
+            "impacted_skus": "={{ $('Classify Run Severity & Build Alert Payloads').item.json.impacted_skus_csv }}",
+            "canonical_ids": "={{ $('Classify Run Severity & Build Alert Payloads').item.json.top_canonical_ids }}",
+            "official_gov_url": "={{ $('Classify Run Severity & Build Alert Payloads').item.json.top_official_url }}",
+            "screening_status": "={{ $('Classify Run Severity & Build Alert Payloads').item.json.screening_status }}"
+          }
+        },
+        "options": {}
+      },
+      "id": "rr-sheets-quarantine-015",
+      "name": "Google Sheets — Log Quarantined SKUs",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [2440, 800]
+    },
+    {
+      "parameters": {
+        "fromEmail": "recall-sentinel@example.com",
+        "toEmail": "={{ $json.digestEmail }}",
+        "subject": "={{ $json.digestEmailSubject }}",
+        "emailFormat": "html",
+        "html": "={{ $json.digestEmailHtml }}",
+        "options": {}
+      },
+      "id": "rr-email-digest-016",
+      "name": "Email — Send Daily Recall Digest",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [2140, 1200]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('Classify Run Severity & Build Alert Payloads').item.json.spreadsheetId }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $('Classify Run Severity & Build Alert Payloads').item.json.digestSheetName }}",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "run_timestamp_utc": "={{ $('Classify Run Severity & Build Alert Payloads').item.json.run_timestamp_utc }}",
+            "severity_route": "={{ $('Classify Run Severity & Build Alert Payloads').item.json.severity_route }}",
+            "standard_count": "={{ $('Classify Run Severity & Build Alert Payloads').item.json.standard_count }}",
+            "impacted_skus": "={{ $('Classify Run Severity & Build Alert Payloads').item.json.impacted_skus_csv }}",
+            "canonical_ids": "={{ $('Classify Run Severity & Build Alert Payloads').item.json.top_canonical_ids }}",
+            "official_gov_url": "={{ $('Classify Run Severity & Build Alert Payloads').item.json.top_official_url }}"
+          }
+        },
+        "options": {}
+      },
+      "id": "rr-sheets-digest-017",
+      "name": "Google Sheets — Log Daily Digest Hits",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [2440, 1200]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $json.spreadsheetId }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $json.heartbeatSheetName }}",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "run_timestamp_utc": "={{ $json.run_timestamp_utc }}",
+            "skus_screened": "={{ $json.total_skus_screened }}",
+            "new_recall_hits": 0,
+            "screening_status": "={{ $json.screening_status }}",
+            "legal_disclaimer": "={{ $json.legal_disclaimer }}"
+          }
+        },
+        "options": {}
+      },
+      "id": "rr-sheets-heartbeat-018",
+      "name": "Google Sheets — Append Daily Heartbeat Log",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [2140, 1400]
+    },
+    {
+      "parameters": {},
+      "id": "rr-error-trigger-019",
+      "name": "Error Trigger — Catch Sentinel Failures",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [140, 1180]
+    },
+    {
+      "parameters": {
+        "jsCode": "const err = $input.first().json || {};\nconst escSlack = (s) => String(s || '')\n  .replace(/&/g, '&amp;')\n  .replace(/</g, '&lt;')\n  .replace(/>/g, '&gt;')\n  .replace(/<!(?:channel|here|everyone|subteam[^>]*)>/gi, '[mention-blocked]');\n\nreturn [{\n  json: {\n    errorChannel: '#compliance-sentinel-errors',\n    slackErrorText: `:x: *RecallRadar Daily Sentinel Failure*\\n• Workflow: *${escSlack(err.workflow?.name || 'Daily FDA & CPSC Recall Sentinel')}*\\n• Failed Node: \\`${escSlack(err.execution?.lastNodeExecuted || 'Unknown')}\\`\\n• Execution ID: \\`${escSlack(err.execution?.id || 'n/a')}\\`\\n• Error: ${escSlack(err.execution?.error?.message || 'Unhandled error').slice(0, 400)}\\n• Action: Verify Apify token/credits, Google Sheets catalog access, or PagerDuty/Jira credentials immediately.`,\n  },\n}];"
+      },
+      "id": "rr-code-error-020",
+      "name": "Format Sentinel Error Payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [420, 1180]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "={{ $json.errorChannel }}",
+          "mode": "name"
+        },
+        "text": "={{ $json.slackErrorText }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": true
+        }
+      },
+      "id": "rr-slack-error-021",
+      "name": "Slack — Alert Compliance Ops On Failure",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [700, 1180]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Schedule Trigger — Daily 07:30 ET Recall Scan": {
+      "main": [
+        [
+          {
+            "node": "Set Sentinel Watchlist & Routing Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Sentinel Watchlist & Routing Config": {
+      "main": [
+        [
+          {
+            "node": "Google Sheets — Load Active SKU & UPC Catalog",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Sheets — Load Active SKU & UPC Catalog": {
+      "main": [
+        [
+          {
+            "node": "Normalize & Dedupe SKU/UPC Catalog",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize & Dedupe SKU/UPC Catalog": {
+      "main": [
+        [
+          {
+            "node": "SplitInBatches — 100 SKUs Per RecallRadar Batch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SplitInBatches — 100 SKUs Per RecallRadar Batch": {
+      "main": [
+        [
+          {
+            "node": "Classify Run Severity & Build Alert Payloads",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build RecallRadar SKU CSV & Incremental Cursor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build RecallRadar SKU CSV & Incremental Cursor": {
+      "main": [
+        [
+          {
+            "node": "RecallRadar v1.2.2 — FDA & CPSC Incremental Check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "RecallRadar v1.2.2 — FDA & CPSC Incremental Check": {
+      "main": [
+        [
+          {
+            "node": "Validate .gov URLs & Tag Batch Severity",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate .gov URLs & Tag Batch Severity": {
+      "main": [
+        [
+          {
+            "node": "Rate-Limit Guard (Wait 1s)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rate-Limit Guard (Wait 1s)": {
+      "main": [
+        [
+          {
+            "node": "SplitInBatches — 100 SKUs Per RecallRadar Batch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classify Run Severity & Build Alert Payloads": {
+      "main": [
+        [
+          {
+            "node": "Severity Switch (CRITICAL vs MEDIUM/LOW vs 0 Hits)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Severity Switch (CRITICAL vs MEDIUM/LOW vs 0 Hits)": {
+      "main": [
+        [
+          {
+            "node": "PagerDuty — Trigger Critical Recall Incident",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Slack — Urgent Quarantine Alert",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Jira — Create SKU Quarantine Ticket",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Email — Send Daily Recall Digest",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Google Sheets — Append Daily Heartbeat Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slack — Urgent Quarantine Alert": {
+      "main": [
+        [
+          {
+            "node": "Google Sheets — Log Quarantined SKUs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email — Send Daily Recall Digest": {
+      "main": [
+        [
+          {
+            "node": "Google Sheets — Log Daily Digest Hits",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Error Trigger — Catch Sentinel Failures": {
+      "main": [
+        [
+          {
+            "node": "Format Sentinel Error Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Sentinel Error Payload": {
+      "main": [
+        [
+          {
+            "node": "Slack — Alert Compliance Ops On Failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/New_York"
+  },
+  "versionId": "1.2.2",
+  "meta": {
+    "templateCredsSetupCompleted": false,
+    "instanceId": "recall-radar-daily-sku-sentinel-v1-2-2"
+  },
+  "tags": [
+    { "name": "FDA Recalls" },
+    { "name": "CPSC Recalls" },
+    { "name": "RecallRadar" },
+    { "name": "Amazon FBA" },
+    { "name": "PagerDuty" },
+    { "name": "Jira" },
+    { "name": "Apify" }
+  ]
+}

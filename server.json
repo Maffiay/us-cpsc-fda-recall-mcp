@@ -1,10 +1,14 @@
 {
-  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-07-09/server.schema.json",
-  "name": "io.github.maffiay/us-cpsc-fda-recall-mcp",
-  "title": "US CPSC & FDA Product Recall Checker (Amazon Compliance MCP)",
-  "description": "Live US federal product recall screening MCP server unifying CPSC and FDA (Device, Food & Drug) with GS1-verified UPC/EAN matching, 100-SKU batch exposure checks, and Amazon/Walmart/Target channel tagging.",
-  "version": "1.1.0",
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.Maffiay/us-cpsc-fda-recall-mcp",
+  "title": "US FDA & CPSC Product Recall Monitor | Food, Drug, Amazon MCP",
+  "description": "US FDA & CPSC recall monitoring MCP with UPC/EAN matching, 100-SKU checks & Amazon/Walmart tags.",
+  "version": "1.2.2",
   "websiteUrl": "https://apify.com/recallradar-hq/recall-radar-us-gov-monitor",
+  "repository": {
+    "url": "https://github.com/Maffiay/us-cpsc-fda-recall-mcp",
+    "source": "github"
+  },
   "remotes": [
     {
       "type": "streamable-http",

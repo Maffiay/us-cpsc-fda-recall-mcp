@@ -1,10 +1,10 @@
-# US CPSC & FDA Product Recall MCP Server (Amazon Compliance & 3PL Watchdog)
+# US FDA & CPSC Product Recall Monitor MCP Server (v1.2.2 — Food, Drug, Device & Amazon Compliance)
 
 [![Apify Store](https://img.shields.io/badge/Apify%20Store-Live%20MCP%20Server-00C853?style=flat-square)](https://apify.com/recallradar-hq/recall-radar-us-gov-monitor)
 [![MCP Protocol](https://img.shields.io/badge/MCP-Streamable%20HTTP%202025--03--26-1D4ED8?style=flat-square)](https://mcp.apify.com/?actors=recallradar-hq/recall-radar-us-gov-monitor)
-[![Data Sources](https://img.shields.io/badge/Official%20.gov%20APIs-CPSC%20%2B%20FDA%20(Device%2FFood%2FDrug)-0F172A?style=flat-square)](https://apify.com/recallradar-hq/recall-radar-us-gov-monitor)
+[![Data Sources](https://img.shields.io/badge/Official%20.gov%20APIs-FDA%20(Food%2FDrug%2FDevice)%20%2B%20CPSC-0F172A?style=flat-square)](https://apify.com/recallradar-hq/recall-radar-us-gov-monitor)
 
-> **Give Claude, Cursor, LangGraph, n8n, or your e-commerce ERP instant access to all 4 official U.S. federal product recall databases — with GS1-verified UPC/EAN matching, Amazon/Walmart/Target channel tagging, and Class I / lithium / button cell hazard alerts.**
+> **Give Claude, Cursor, LangGraph, n8n, or your e-commerce ERP instant access to all 4 official U.S. FDA & CPSC federal product recall databases — with GS1-verified UPC/EAN matching, Amazon/Walmart/Target channel tagging, and Class I / undeclared allergen / lithium / button cell hazard alerts.**
 
 🔗 **Hosted Cloud Endpoint (Recommended — 1-Click Apify OAuth):**
 `https://mcp.apify.com/?actors=recallradar-hq/recall-radar-us-gov-monitor`
@@ -18,12 +18,12 @@ https://apify.com/recallradar-hq/recall-radar-us-gov-monitor
 
 U.S. federal recall notices are split across **4 incompatible public-domain government APIs** with barcodes buried inside free-text descriptions and zero retail channel tagging:
 
-1. **CPSC Consumer Products** (`saferproducts.gov`) — Lithium batteries, Reese's Law button cells, toys, electronics, home goods
-2. **FDA Medical Devices** (`api.fda.gov/device/enforcement.json`)
-3. **FDA Food & Dietary Supplements** (`api.fda.gov/food/enforcement.json`) — Undeclared Big-9 allergens, Listeria/Salmonella
-4. **FDA Drugs & OTC** (`api.fda.gov/drug/enforcement.json`) — Class I adulterated supplements & OTC recalls
+1. **FDA Food & Dietary Supplements** (`api.fda.gov/food/enforcement.json`) — Class I undeclared Big-9 allergens, Listeria, Salmonella & contamination alerts
+2. **FDA Drugs & OTC** (`api.fda.gov/drug/enforcement.json`) — Class I adulterated supplements & OTC recalls
+3. **FDA Medical Devices** (`api.fda.gov/device/enforcement.json`) — Medical device & home-health safety enforcement
+4. **CPSC Consumer Products** (`saferproducts.gov`) — Lithium batteries, Reese's Law button cells, toys, electronics, home goods
 
-**RecallRadar** unifies all 4 official `.gov` feeds into one deterministic, zero-scraping cloud MCP server & API:
+**RecallRadar v1.2.2** unifies all 4 official `.gov` feeds into one deterministic, zero-scraping cloud MCP server & API:
 - **GS1 Mod-10 Verified UPC/EAN/GTIN-14 Extraction & Matching** (handles zero-padded EAN-13 ↔ UPC-A automatically)
 - **21 Auto-Detected Retail Channels** (`Amazon`, `Walmart`, `Target`, `eBay`, `Shein`, `Temu`, `Costco`, `TikTok Shop`, `Home Depot`, `Best Buy`, etc.)
 - **10 High-Liability Risk Tags** (`Class I`, `Lithium Battery`, `Button Cell`, `Fire/Burn`, `Infant/Child`, `Undeclared Allergen`, `Choking/Ingestion`, `Lead/Heavy Metal`, `Pathogen/Contamination`, `Electrical Shock`)
@@ -75,11 +75,12 @@ U.S. federal recall notices are split across **4 incompatible public-domain gove
 
 ## Free Ready-to-Import n8n Automation Templates
 
-Import any of these 3 free templates into your n8n instance (`Workflows → Import from File`) and add your Apify API token:
+Import any of these 4 free templates into your n8n instance (`Workflows → Import from File`) and add your Apify API token:
 
-1. **[Daily US CPSC & FDA Recall Watchdog (Slack & Email)](./n8n-templates/daily-us-recall-watchdog-amazon-3pl.json)** — Runs daily at 08:00 with incremental deduplication so you only get alerted for brand-new recalls.
-2. **[Google Sheets Amazon FBA SKU & UPC Recall Screener](./n8n-templates/google-sheets-amazon-sku-recall-checker.json)** — Reads your inventory spreadsheet (`SKU, Brand, UPC, Title`), screens all 4 `.gov` APIs, writes hits to `Recall_Alerts`, and pings Slack.
-3. **[AI Compliance Chat Agent via Live MCP](./n8n-templates/ai-compliance-agent-us-recall-mcp-chat.json)** — Ready-to-chat n8n AI Agent connected straight to the live RecallRadar MCP Server.
+1. **[Enterprise 25-Node Daily US FDA & CPSC SKU/UPC Recall Sentinel (PagerDuty, Jira, Slack, Digest & Heartbeat)](./n8n-templates/03-daily-fda-cpsc-sku-recall-sentinel.json)** — Daily 07:30 ET schedule, Google Sheets catalog dedupe, `SplitInBatches` (100 SKUs/batch) with batch-scoped KV cursor, `.gov` URL allowlist & 4-layer legal guardrails, 3-way severity Switch (`CRITICAL/Class I` → PagerDuty + Slack + Jira + Quarantine Sheet; `MEDIUM/LOW` → HTML Digest Email; `0 hits` → Heartbeat Audit Log) & `Error Trigger` alerting.
+2. **[Daily US CPSC & FDA Recall Watchdog (Slack & Email)](./n8n-templates/daily-us-recall-watchdog-amazon-3pl.json)** — Runs daily at 08:00 with incremental deduplication so you only get alerted for brand-new recalls.
+3. **[Google Sheets Amazon FBA SKU & UPC Recall Screener](./n8n-templates/google-sheets-amazon-sku-recall-checker.json)** — Reads your inventory spreadsheet (`SKU, Brand, UPC, Title`), screens all 4 `.gov` APIs, writes hits to `Recall_Alerts`, and pings Slack.
+4. **[AI Compliance Chat Agent via Live MCP](./n8n-templates/ai-compliance-agent-us-recall-mcp-chat.json)** — Ready-to-chat n8n AI Agent connected straight to the live RecallRadar MCP Server.
 
 ---
 
